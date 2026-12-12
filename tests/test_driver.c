@@ -8,6 +8,20 @@ static void put_le32(uint8_t *data, uint32_t value) {
     memcpy(data, &value, 4);
 }
 
+static void test_usb_matches(void) {
+    assert(supported_device_count == 2);
+    const struct usb_device_id expected[] = {{0x0b95, 0x1790}, {0x2001, 0x4a00}};
+    for (size_t i = 0; i < supported_device_count; i++) {
+        CFDictionaryRef matching = create_device_matching(&supported_devices[i]);
+        assert(matching);
+        SInt32 vendor = 0, product = 0;
+        assert(CFNumberGetValue(CFDictionaryGetValue(matching, CFSTR(kUSBVendorID)), kCFNumberSInt32Type, &vendor));
+        assert(CFNumberGetValue(CFDictionaryGetValue(matching, CFSTR(kUSBProductID)), kCFNumberSInt32Type, &product));
+        assert(vendor == expected[i].vendor && product == expected[i].product);
+        CFRelease(matching);
+    }
+}
+
 static void test_link(void) {
     assert(!link_is_up(0, GMII_PHY_PHYSR_GIGA));
     assert(!link_is_up(BMSR_LSTATUS, GMII_PHY_PHYSR_100));
@@ -118,6 +132,7 @@ static void test_bpf(void) {
 }
 
 int main(void) {
+    test_usb_matches();
     test_link();
     test_tx();
     test_rx();

@@ -401,12 +401,22 @@ static void *tx_worker_thread(void *arg) {
     return NULL;
 }
 
-static CFMutableDictionaryRef create_device_matching(void) {
+struct usb_device_id {
+    SInt32 vendor;
+    SInt32 product;
+};
+
+static const struct usb_device_id supported_devices[] = {
+    {0x0b95, 0x1790}, // Edimax EU-4308 v1.0 / ASIX AX88179
+    {0x2001, 0x4a00}, // D-Link DUB-1312 A1
+};
+enum { supported_device_count = sizeof(supported_devices) / sizeof(supported_devices[0]) };
+
+static CFMutableDictionaryRef create_device_matching(const struct usb_device_id *id) {
     CFMutableDictionaryRef matching = IOServiceMatching(kIOUSBDeviceClassName);
     if (!matching) return NULL;
-    SInt32 vendor = 0x0b95, product = 0x1790;
-    CFNumberRef v = CFNumberCreate(NULL, kCFNumberSInt32Type, &vendor);
-    CFNumberRef p = CFNumberCreate(NULL, kCFNumberSInt32Type, &product);
+    CFNumberRef v = CFNumberCreate(NULL, kCFNumberSInt32Type, &id->vendor);
+    CFNumberRef p = CFNumberCreate(NULL, kCFNumberSInt32Type, &id->product);
     if (!v || !p) {
         if (v) CFRelease(v);
         if (p) CFRelease(p);
@@ -449,10 +459,9 @@ static void wait_wakeup(int timeout_ms) {
     if (poll(&pfd, 1, timeout_ms) > 0) drain_wakeup();
 }
 
-static IOUSBDeviceInterface182 **find_and_open_device(bool *matched, IOReturn *open_error) {
-    if (matched) *matched = false;
-    if (open_error) *open_error = KERN_SUCCESS;
-    CFMutableDictionaryRef matching = create_device_matching();
+static IOUSBDeviceInterface182 **open_matching_device(const struct usb_device_id *id,
+                                                      bool *matched, IOReturn *open_error) {
+    CFMutableDictionaryRef matching = create_device_matching(id);
     if (!matching) return NULL;
     io_iterator_t iterator;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) != KERN_SUCCESS) return NULL;
@@ -478,6 +487,16 @@ static IOUSBDeviceInterface182 **find_and_open_device(bool *matched, IOReturn *o
     }
     IOObjectRelease(iterator);
     return dev;
+}
+
+static IOUSBDeviceInterface182 **find_and_open_device(bool *matched, IOReturn *open_error) {
+    *matched = false;
+    *open_error = KERN_SUCCESS;
+    for (size_t i = 0; i < supported_device_count; i++) {
+        IOUSBDeviceInterface182 **dev = open_matching_device(&supported_devices[i], matched, open_error);
+        if (dev) return dev;
+    }
+    return NULL;
 }
 
 static IOUSBInterfaceInterface550 **claim_interface(void) {
@@ -754,7 +773,7 @@ int main(int argc, char **argv) {
     int result = 1;
     IONotificationPortRef notify_port = NULL;
     dispatch_queue_t notify_queue = NULL;
-    io_iterator_t notify_iter = IO_OBJECT_NULL;
+    io_iterator_t notify_iters[supported_device_count] = {0};
     if (recover_stale_interfaces(lock, &boot) != 0) {
         if (g_wakeup_fd[0] >= 0) { close(g_wakeup_fd[0]); close(g_wakeup_fd[1]); }
         close(lock);
@@ -782,11 +801,15 @@ int main(int argc, char **argv) {
     notify_queue = dispatch_queue_create("com.edimax.ax88179.hotplug", DISPATCH_QUEUE_SERIAL);
     if (notify_port && notify_queue && g_wakeup_fd[0] >= 0) {
         IONotificationPortSetDispatchQueue(notify_port, notify_queue);
-        CFMutableDictionaryRef matching = create_device_matching();
-        if (matching && IOServiceAddMatchingNotification(notify_port, kIOFirstMatchNotification, matching,
-                                                         usb_device_added, NULL, &notify_iter) == KERN_SUCCESS) {
-            drain_iterator(notify_iter);
-            hotplug_armed = true;
+        hotplug_armed = true;
+        for (size_t i = 0; i < supported_device_count; i++) {
+            CFMutableDictionaryRef matching = create_device_matching(&supported_devices[i]);
+            if (!matching || IOServiceAddMatchingNotification(notify_port, kIOFirstMatchNotification, matching,
+                                                              usb_device_added, NULL, &notify_iters[i]) != KERN_SUCCESS) {
+                hotplug_armed = false;
+                continue;
+            }
+            drain_iterator(notify_iters[i]);
         }
     }
     printf("[*] Experimental AX88179 userspace driver; routing and DNS are managed by macOS.\n");
@@ -898,7 +921,9 @@ end_session:
     }
     result = 0;
 cleanup:
-    if (notify_iter) IOObjectRelease(notify_iter);
+    for (size_t i = 0; i < supported_device_count; i++) {
+        if (notify_iters[i]) IOObjectRelease(notify_iters[i]);
+    }
     if (notify_port) {
         IONotificationPortSetDispatchQueue(notify_port, NULL);
         IONotificationPortDestroy(notify_port);

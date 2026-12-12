@@ -1,6 +1,8 @@
 # Edimax EU-4308 macOS Driver
 
-Experimental userspace Ethernet driver for **Edimax EU-4308 v1.0 / ASIX AX88179** (`0b95:1790`). Universal builds target macOS 14+ on Apple Silicon and Intel. Hardware-tested on macOS 27.3 / Apple Silicon.
+Experimental macOS userspace Ethernet driver for the **Edimax EU-4308 v1.0 / ASIX AX88179** (`0b95:1790`) and **D-Link DUB-1312 A1** (`2001:4a00`). Universal builds target macOS 14+ on Apple Silicon and Intel. The Edimax was tested on macOS 27.3 with Apple Silicon. The D-Link A1 was tested on macOS 27.0.1 with an M3 Pro.
+
+For the D-Link A1, [build from source](#build-from-source). The v0.1.2 binary below predates D-Link support. If the official D-Link driver is active, deactivate it in its companion app and restart before using this driver so the USB interface is available.
 
 ## Install
 
