@@ -3,13 +3,14 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 repo_dir=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo_dir"
+dist=${DIST_DIR:-dist}
 version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid VERSION.' >&2; exit 1; }
 name="Edimax-EU-4308-macOS-$version"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/edimax-package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 package="$stage/$name"
-mkdir -p "$package/tools" "$package/services" dist
+mkdir -p "$package/tools" "$package/services" "$dist"
 lipo edimax_driver -verify_arch arm64
 lipo edimax_driver -verify_arch x86_64
 xcrun vtool -show-build edimax_driver | awk '/minos/ { if ($2 != "14.0") exit 1; count++ } END { if (count != 2) exit 1 }'
@@ -26,6 +27,6 @@ printf 'Version: %s\nSource commit: %s\nArchitectures: arm64 x86_64\nMinimum mac
     cd "$package"
     shasum -a 256 edimax_driver Install.command Uninstall.command tools/service.sh services/*.plist README.md LICENSE VERSION BUILD.txt > SHA256SUMS
 )
-ditto -c -k --keepParent --norsrc --noextattr "$package" "dist/$name.zip"
-(cd dist && shasum -a 256 "$name.zip" > "$name.zip.sha256")
-echo "Created dist/$name.zip and dist/$name.zip.sha256"
+ditto -c -k --keepParent --norsrc --noextattr "$package" "$dist/$name.zip"
+(cd "$dist" && shasum -a 256 "$name.zip" > "$name.zip.sha256")
+echo "Created $dist/$name.zip and $dist/$name.zip.sha256"

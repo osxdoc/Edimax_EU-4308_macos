@@ -90,6 +90,7 @@ trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# macOS Bash 3.2 ignores a failed [[ ]] under set -e; every check needs an explicit exit.
 # Stage inputs into root-owned storage before checksums, execution, or stopping the active service.
 if [[ -f $helper && ! -L $helper && -x $helper ]]; then
     cp "$helper" "$staged_helper"
@@ -110,14 +111,14 @@ if [[ $using_installed == 0 && ( -f "$repo_dir/SHA256SUMS" || ! -f "$repo_dir/ed
     [[ -f "$repo_dir/SHA256SUMS" && ! -L "$repo_dir/SHA256SUMS" ]] || { echo 'SHA256SUMS missing.' >&2; exit 1; }
     cp "$repo_dir/SHA256SUMS" "$transaction/SHA256SUMS"
     (cd "$repo_dir" && shasum -a 256 -c "$transaction/SHA256SUMS")
-    [[ $(shasum -a 256 "$staged_helper" | awk '{print $1}') == $(awk '$2 == "edimax_driver" {print $1}' "$transaction/SHA256SUMS") ]]
+    [[ $(shasum -a 256 "$staged_helper" | awk '{print $1}') == $(awk '$2 == "edimax_driver" {print $1}' "$transaction/SHA256SUMS") ]] || { echo 'Driver checksum mismatch.' >&2; exit 1; }
     if [[ $action == install ]]; then
-        [[ $(shasum -a 256 "$transaction/new-plist" | awk '{print $1}') == $(awk -v f="services/$label.plist" '$2 == f {print $1}' "$transaction/SHA256SUMS") ]]
+        [[ $(shasum -a 256 "$transaction/new-plist" | awk '{print $1}') == $(awk -v f="services/$label.plist" '$2 == f {print $1}' "$transaction/SHA256SUMS") ]] || { echo 'Service plist checksum mismatch.' >&2; exit 1; }
     fi
 fi
 if [[ $action == install ]]; then
     plutil -lint "$transaction/new-plist"
-    [[ $(plutil -extract ProgramArguments.0 raw -o - "$transaction/new-plist") == "$binary" ]]
+    [[ $(plutil -extract ProgramArguments.0 raw -o - "$transaction/new-plist") == "$binary" ]] || { echo 'Unexpected service program.' >&2; exit 1; }
 fi
 # Check the staged helper before stopping an existing installation.
 "$staged_helper" --version

@@ -70,11 +70,14 @@ static void test_rx(void) {
     assert(read(sockets[1], frame, sizeof(frame)) < 0 && errno == EAGAIN);
     assert(g_rx_packets == 2 && g_rx_errors == 2);
     put_le32(data + 48, 60 << 16); // Packet overlaps its metadata table.
-    assert(forward_rx_packets(data, sizeof(data)) == -1);
-    assert(forward_rx_packets(data, 0) == 0 && g_rx_packets == 2 && g_rx_errors == 2); // USB ZLP.
-    assert(forward_rx_packets(data, 3) == -1);
+    assert(forward_rx_packets(data, sizeof(data)) == 0 && g_rx_errors == 3); // Dropped, session survives.
+    assert(forward_rx_packets(data, 0) == 0 && g_rx_packets == 2 && g_rx_errors == 3); // USB ZLP.
+    assert(forward_rx_packets(data, 3) == 0 && g_rx_errors == 4);
     put_le32(data + 64, (64 << 16) | 4); // Metadata exceeds input.
-    assert(forward_rx_packets(data, sizeof(data)) == -1);
+    assert(forward_rx_packets(data, sizeof(data)) == 0 && g_rx_errors == 5);
+    put_le32(data + 64, 48 << 16); // Empty batch.
+    assert(forward_rx_packets(data, sizeof(data)) == 0 && g_rx_errors == 6 && g_rx_packets == 2);
+    assert(read(sockets[1], frame, sizeof(frame)) < 0 && errno == EAGAIN);
     put_le32(data + 48, 18 << 16);
     put_le32(data + 64, (48 << 16) | 4);
     int saved_stderr = dup(STDERR_FILENO);

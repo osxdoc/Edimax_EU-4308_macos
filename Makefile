@@ -37,7 +37,7 @@ test: $(TESTS)
 	@for test in $(TESTS); do ./$$test || exit $$?; done
 	bash tests/test_service.sh
 	bash tests/test_package.sh
-	bash -n Install.command Uninstall.command tools/*.sh tests/*.sh
+	@for script in Install.command Uninstall.command tools/*.sh tests/*.sh; do bash -n "$$script" || exit 1; done
 	plutil -lint services/$(PLIST)
 
 package: $(TARGET)

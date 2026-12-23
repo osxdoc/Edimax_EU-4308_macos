@@ -77,7 +77,8 @@ int main(void) {
     assert(SCPreferencesRemoveValue(store, CFSTR("NetworkServices")));
     assert(SCPreferencesPathRemoveValue(store, CFSTR("/Sets/Office/Network/Service")));
     assert(SCPreferencesPathRemoveValue(store, CFSTR("/Sets/Home/Network/Service")));
-    assert(configure_network_service(0) == -1);
+    // A deleted service warns without recreating it or crash-looping under launchd.
+    assert(configure_network_service(0) == 0 && !copy_feth_service(store, NULL));
     assert(configure_network_service(1) == 0);
     active = copy_feth_service(store, NULL);
     assert(active);

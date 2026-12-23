@@ -33,30 +33,31 @@ int main(void) {
     char path[] = "/private/tmp/edimax-lifecycle.XXXXXX";
     int fd = mkstemp(path);
     assert(fd >= 0);
-    struct timeval boot = { .tv_sec = 123, .tv_usec = 456 };
+    const char *boot = "00000000-0000-4000-8000-000000000001";
     unsigned owned[] = {41, 42};
-    assert(recover_stale_interfaces(fd, &boot) == 0);
+    assert(recover_stale_interfaces(fd, boot) == 0);
     interfaces[0] = 41; interfaces[1] = 42;
-    assert(recover_stale_interfaces(fd, &boot) == -1 && removals == 0);
+    assert(recover_stale_interfaces(fd, boot) == -1 && removals == 0);
     assert(write(fd, "1234\n", 5) == 5); // Legacy PID files prove no interface ownership.
-    assert(recover_stale_interfaces(fd, &boot) == -1 && removals == 0);
-    assert(save_interface_state(fd, &boot, owned) == 0);
-    struct timeval other_boot = boot; other_boot.tv_usec++;
-    assert(recover_stale_interfaces(fd, &other_boot) == -1 && removals == 0);
+    assert(recover_stale_interfaces(fd, boot) == -1 && removals == 0);
+    assert(pwrite(fd, "1234 EDIMAX1 123 456 41 42\n", 27, 0) == 27); // Clock-based records are not trusted.
+    assert(recover_stale_interfaces(fd, boot) == -1 && removals == 0);
+    assert(save_interface_state(fd, boot, owned) == 0);
+    assert(recover_stale_interfaces(fd, "00000000-0000-4000-8000-000000000002") == -1 && removals == 0);
     interfaces[1] = 99; // The name now belongs to a different interface.
-    assert(recover_stale_interfaces(fd, &boot) == -1 && removals == 0 && interfaces[0] == 41);
+    assert(recover_stale_interfaces(fd, boot) == -1 && removals == 0 && interfaces[0] == 41);
     interfaces[1] = 42;
     fail_second = 1;
-    assert(recover_stale_interfaces(fd, &boot) == -1 && interfaces[0] == 0 && interfaces[1] == 42);
+    assert(recover_stale_interfaces(fd, boot) == -1 && interfaces[0] == 0 && interfaces[1] == 42);
     fail_second = 0;
-    assert(recover_stale_interfaces(fd, &boot) == 0 && interfaces[1] == 0);
+    assert(recover_stale_interfaces(fd, boot) == 0 && interfaces[1] == 0);
     interfaces[0] = 51;
     unsigned partial[] = {51, 0};
-    assert(save_interface_state(fd, &boot, partial) == 0);
-    assert(recover_stale_interfaces(fd, &boot) == 0 && interfaces[0] == 0);
+    assert(save_interface_state(fd, boot, partial) == 0);
+    assert(recover_stale_interfaces(fd, boot) == 0 && interfaces[0] == 0);
     interfaces[0] = 51; interfaces[1] = 99;
     assert(remove_owned_interfaces(partial) == 0 && interfaces[0] == 0 && interfaces[1] == 99);
-    assert(save_interface_state(-1, &boot, owned) == -1);
+    assert(save_interface_state(-1, boot, owned) == -1);
     close(fd); unlink(path);
     puts("Crash recovery, boot identity, partial cleanup, and foreign-interface protection passed.");
 }
